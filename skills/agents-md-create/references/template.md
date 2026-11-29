@@ -13,17 +13,16 @@ under them is written in the language the user asked for.
 ```markdown
 # AGENTS.md
 
-## Commands
-<Exact, with working directory. Explain non-obvious tool choices. First, because agents come
-back to it most.>
-- Install: from the repo root, `make bootstrap` (not `npm install`; it also builds the codegen).
-- Unit tests for one package: from `packages/<name>`, `npm test`.
-- Full check: from the repo root, `make ci`.
-
 ## Layout
 <Only what names do not reveal. Ownership, shared code, the real entry point. No tree.>
 - `packages/core` is shared by every app; changes there need the full test suite.
 - Feature flags live in `config/flags.yaml`, not in the service configs.
+
+## Commands
+<Exact, with working directory. Explain non-obvious tool choices.>
+- Install: from the repo root, `make bootstrap` (not `npm install`; it also builds the codegen).
+- Unit tests for one package: from `packages/<name>`, `npm test`.
+- Full check: from the repo root, `make ci`.
 
 ## Rules
 <Project-specific and concrete. Name the canonical file.>

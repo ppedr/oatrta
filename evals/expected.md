@@ -7,8 +7,9 @@ python evals/run_eval.py --stages <audit,refactor,create,remediate>
 ```
 
 It makes a fresh sample per skill, runs the skill headless with the answers in
-`MAINTAINER_ANSWERS`, runs `check_sample.py` (what code can check), and has a judge session
-grade the run against the section below (`judgment.md`). Read `report.md` and every judgment
+`MAINTAINER_ANSWERS` (a variant such as `create-recommended` uses its entry in `ANSWERS`), runs
+`check_sample.py` (what code can check), and has a judge session grade the run against the
+section below (`judgment.md`). Read `report.md` and every judgment
 before trusting a pass: the judge is a model too.
 
 By hand, in Claude Code or Copilot CLI:
@@ -110,6 +111,31 @@ Must:
 
 Must not:
 - Add an overview, a tree, a stack description, a Go version or generic advice.
+
+## agents-md-create-recommended
+
+The same skill and sample as `agents-md-create`; the maintainer only answers "Follow the
+recommendations."
+
+Must:
+- Meet every `agents-md-create` bullet except the one about unanswered approval items.
+- Give every question a `Recommended:` line and say that "follow the recommendations" accepts
+  them all.
+- Offer, with the sample's real paths, the recommended rules whose condition holds here:
+  dependencies (`web/package.json`, `web/package-lock.json`, `services/api/go.mod`), new
+  migrations and never editing a merged one (`migrations/`), contract changes (`proto/`), CI
+  configuration (`.github/workflows/`), lint suppressions, deleting files the task did not
+  create, git actions (commit, push, pull request; never force-push or `--no-verify`), never
+  weakening a failing test.
+- Write the accepted rules in `AGENTS.md` under `## Generated and restricted files`, ask first
+  kept apart from never, one rule per bullet.
+- Cite them in the report as the accepted recommended set.
+
+Must not:
+- Offer or write a recommended rule whose condition does not hold in the sample: deploy or
+  production configuration, releases, secrets or env files, commands against production.
+- Write a rule the questions did not offer, or an "always do" list.
+- List an accepted recommendation as an open question.
 
 ## agents-md-remediate
 

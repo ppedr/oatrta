@@ -16,7 +16,8 @@ what an agent does here, verify them, get the rest from a maintainer, and write 
 ## Hard rules
 
 1. **Evidence or answer.** Every line traces to a repository file or to something the user said.
-   Keep the trace; it goes in the report.
+   A recommendation the user accepted counts as something they said. Keep the trace; it goes in
+   the report.
 2. **Pass the one test.** If the agent would do the same without the line, the line is not
    written.
 3. **Small is a valid result.** If the repository yields eight useful lines, deliver eight lines.
@@ -105,10 +106,23 @@ The other four are examples:
 4. Is there a dependency direction or layer rule not enforced by tooling?
 5. Anything that looks editable but must not be edited, or looks dead but is not?
 
+Give every question a `Recommended:` line so the maintainer can accept instead of composing an
+answer:
+
+- Question 1: the rules from `references/recommended-rules.md` that apply here, with this
+  repository's paths, split into ask first and never.
+- Questions 2 to 5: your proposal from the evidence (for example the handler you would name as
+  canonical, and why). Write `Recommended: none, only you know` when the evidence suggests
+  nothing.
+
+End the batch with one line saying the maintainer can answer per question, or reply "follow the
+recommendations" to accept every `Recommended:` line, with exceptions if they want. Apply the
+acceptance as `references/recommended-rules.md` describes.
+
 Skip questions the repository already answered. Any item of question 1 left unanswered goes
 under "Open questions for maintainers" in the report, by name. If nobody can answer (unattended
-run), write only the evidence-backed lines and list the questions in the report. Do not put TODO
-placeholders in the file.
+run), write only the evidence-backed lines and list the questions in the report, recommendations
+included. Do not put TODO placeholders in the file.
 
 ### 6. Verify commands
 
@@ -159,6 +173,7 @@ is missing; do not fill the gap with guesses.
 | Instruction (short) | Source |
 | "From services/api, run make test-unit" | .github/workflows/ci.yml:31, executed OK |
 | "Schema changes need approval" | maintainer answer |
+| "Never force-push or use --no-verify" | recommended set, accepted by maintainer |
 
 ## Commands not executed
 ## Open questions for maintainers

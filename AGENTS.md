@@ -61,4 +61,4 @@
   under the run's output folder); the judge is a model too.
   CI cannot do this; it needs a model and costs usage. If you change a planted defect, update
   `evals/make_sample_repo.py` and `evals/expected.md` together; if you change what the skills
-  ask the maintainer, check `MAINTAINER_ANSWERS` in `evals/run_eval.py`.
+  ask the maintainer, check `MAINTAINER_ANSWERS` and `ANSWERS` in `evals/run_eval.py`.

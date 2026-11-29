@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run the skill evals end to end, without a person at the keyboard.
 
-    python evals/run_eval.py                         # all four stages
-    python evals/run_eval.py --stages audit,create   # some of them
+    python evals/run_eval.py                         # every stage
+    python evals/run_eval.py --stages audit,create   # some of them (create includes its variants)
     python evals/run_eval.py --out C:/temp/oatrta-evals --jobs 2 --model claude-opus-5-5
 
 For every stage it:
@@ -11,7 +11,8 @@ For every stage it:
      (`--plugin-dir`, `--setting-sources project`, so an installed copy of oatrta is not loaded),
      with permission checks skipped so a denied command cannot change how the skill behaves
      (`--allowlist` to restrict it). The run fails if this checkout changes meanwhile;
-  3. when the skill stops to ask the maintainer, resumes the same session with MAINTAINER_ANSWERS;
+  3. when the skill stops to ask the maintainer, resumes the same session with the stage's answers
+     (MAINTAINER_ANSWERS, or the variant's entry in ANSWERS);
   4. runs evals/check_sample.py for the stage;
   5. asks a second, read-only session to judge the result against the stage's section of
      evals/expected.md (skip with --no-judge).
@@ -38,7 +39,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EVALS = ROOT / "evals"
-STAGES = ("audit", "refactor", "create", "remediate")
+STAGES = ("audit", "refactor", "create", "create-recommended", "remediate")
+# A variant runs its base stage's skill, sample and checks with other maintainer answers, and is
+# judged against its own section of evals/expected.md. Naming the base stage runs its variants too.
+VARIANT_OF = {"create-recommended": "create"}
 
 # What a maintainer would answer. One set for every stage; the skill uses what applies.
 MAINTAINER_ANSWERS = """Answers from the maintainer. Use what applies to your questions; for anything not covered here
@@ -56,6 +60,13 @@ the answer is "I don't know".
 
 Continue the skill with these answers."""
 
+# The maintainer accepts every recommendation the skill offered and answers nothing else.
+ANSWERS = {
+    "create-recommended": """Follow the recommendations.
+
+Continue the skill with these answers.""",
+}
+
 FIRST_PROMPT = """Run the oatrta:agents-md-{stage} skill on this repository (the current directory).
 
 Nobody can see tool dialogs in this session. When the skill says to ask the maintainer
@@ -64,7 +75,7 @@ message."""
 
 CONTINUE_PROMPT = "Continue the skill to the end."
 
-JUDGE_PROMPT = """You judge one run of the oatrta skill `agents-md-{stage}` on a generated sample repository.
+JUDGE_PROMPT = """You judge one run of the oatrta skill `agents-md-{skill}` on a generated sample repository.
 The criteria are in `{expected}`: the defect tables at the top and the section
 `## agents-md-{stage}`.
 
@@ -246,6 +257,7 @@ def write_diff(repo: Path, path: Path) -> None:
 
 
 def run_stage(stage: str, base: Path, opts) -> dict:
+    skill = VARIANT_OF.get(stage, stage)
     sdir = base / stage
     sdir.mkdir(parents=True)
     repo = sdir / "repo"
@@ -254,7 +266,7 @@ def run_stage(stage: str, base: Path, opts) -> dict:
     started = time.monotonic()
 
     args = [sys.executable, str(EVALS / "make_sample_repo.py"), str(repo)]
-    if stage == "create":
+    if skill == "create":
         args.append("--without-agents-md")
     r = subprocess.run(args, capture_output=True, text=True)
     if r.returncode:
@@ -263,27 +275,27 @@ def run_stage(stage: str, base: Path, opts) -> dict:
     print(f"{prefix}sample at {repo}", flush=True)
 
     s = Session(repo, sdir, opts, prefix=prefix)
-    s.send(FIRST_PROMPT.format(stage=stage))
+    s.send(FIRST_PROMPT.format(stage=skill))
     init = s.init_event()
     plugin = next((p for p in init.get("plugins") or [] if p.get("name") == "oatrta"), {})
     res["plugin"] = plugin
     if Path(plugin.get("path") or "").resolve() != ROOT:
         res["errors"].append(f"local plugin not loaded: {plugin or 'no oatrta plugin'}")
     # The skill usually stops after asking the maintainer; answer, then nudge once if still unfinished.
-    for prompt in (MAINTAINER_ANSWERS, CONTINUE_PROMPT):
-        if stage_done(stage, repo) or s.turns >= opts.max_turns or s.errors:
+    for prompt in (ANSWERS.get(stage, MAINTAINER_ANSWERS), CONTINUE_PROMPT):
+        if stage_done(skill, repo) or s.turns >= opts.max_turns or s.errors:
             break
         s.send(prompt)
     res.update(turns=s.turns, session_cost_usd=round(s.cost, 2), skills_invoked=s.skills_invoked(),
-               skill_dirs=s.skill_dirs(), permission_denials=s.denials, stage_done=stage_done(stage, repo))
+               skill_dirs=s.skill_dirs(), permission_denials=s.denials, stage_done=stage_done(skill, repo))
     res["errors"] += s.errors
     wrong = [d for d in res["skill_dirs"] if not Path(d).resolve().is_relative_to(ROOT)]
     if wrong:
         res["errors"].append(f"skill loaded from outside this checkout: {wrong}")
-    if f"oatrta:agents-md-{stage}" not in res["skills_invoked"]:
-        res["errors"].append(f"skill oatrta:agents-md-{stage} was never invoked")
+    if f"oatrta:agents-md-{skill}" not in res["skills_invoked"]:
+        res["errors"].append(f"skill oatrta:agents-md-{skill} was never invoked")
 
-    r = subprocess.run([sys.executable, str(EVALS / "check_sample.py"), str(repo), "--stage", stage],
+    r = subprocess.run([sys.executable, str(EVALS / "check_sample.py"), str(repo), "--stage", skill],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     (sdir / "check.txt").write_text(r.stdout + r.stderr, encoding="utf-8")
     m = re.search(r"(\d+) passed, (\d+) failed", r.stdout)
@@ -302,7 +314,7 @@ def run_stage(stage: str, base: Path, opts) -> dict:
         return res
     if not opts.no_judge:
         j = Session(sdir, sdir, opts, judge=True, prefix=prefix)
-        j.send(JUDGE_PROMPT.format(stage=stage, expected=(EVALS / "expected.md").as_posix()))
+        j.send(JUDGE_PROMPT.format(skill=skill, stage=stage, expected=(EVALS / "expected.md").as_posix()))
         jm = sdir / "judgment.md"
         text = jm.read_text(encoding="utf-8") if jm.is_file() else ""
         v = re.findall(r"^VERDICT:\s*(pass|fail)\s*$", text, flags=re.M | re.I)
@@ -362,8 +374,9 @@ def main(argv: list[str]) -> int:
                     help="run the skill session with the ALLOWED allowlist instead of "
                          "--dangerously-skip-permissions (the default; the judge always uses read-only tools)")
     opts = ap.parse_args(argv)
-    stages = [s.strip() for s in opts.stages.split(",") if s.strip()]
-    bad = [s for s in stages if s not in STAGES]
+    named = {s.strip() for s in opts.stages.split(",") if s.strip()}
+    stages = [s for s in STAGES if s in named or VARIANT_OF.get(s) in named]
+    bad = sorted(named - set(STAGES))
     if bad:
         ap.error(f"unknown stage(s): {bad}; choose from {STAGES}")
     opts.claude = find_claude()
